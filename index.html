@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Vigilância</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- HLS.js para streams M3U8 -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    
+    <style>
+        /* Fonte monoespaçada para o tema hacker */
+        @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;700&display=swap');
+
+        body {
+            font-family: 'Fira Code', monospace;
+            background-color: #0d0d0d;
+            color: #00ff41;
+            overflow: hidden;
+            /* Efeito de "scanlines" (linhas de varredura) */
+            background-image: linear-gradient(
+                rgba(0, 0, 0, 0.3) 50%,
+                rgba(0, 0, 0, 0.1) 50%
+            );
+            background-size: 100% 4px;
+            animation: scanlines 0.2s linear infinite;
+        }
+
+        /* Animação das scanlines */
+        @keyframes scanlines {
+            0% { background-position: 0 0; }
+            100% { background-position: 0 4px; }
+        }
+
+        /* Efeito de brilho (glow) */
+        .hacker-glow {
+            text-shadow: 0 0 5px #00ff41, 0 0 10px #00ff41, 0 0 15px #00ff41;
+        }
+
+        /* Estilo customizado para os players */
+        .video-container {
+            border: 2px solid #00ff41;
+            box-shadow: 0 0 15px rgba(0, 255, 65, 0.4);
+            background: #0d0d0d;
+            transition: all 0.3s ease;
+        }
+        
+        .video-container.active,
+        .video-container:hover {
+            box-shadow: 0 0 25px rgba(0, 255, 65, 0.8);
+            border-color: #33ff66;
+            transform: scale(1.02);
+            z-index: 10;
+        }
+
+        /* Efeito "glitch" para o título */
+        .glitch {
+            position: relative;
+            animation: glitch-anim 2.5s infinite linear alternate-reverse;
+        }
+        .glitch::before,
+        .glitch::after {
+            content: attr(data-text);
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0d0d0d;
+        }
+        .glitch::before {
+            left: 2px;
+            text-shadow: -2px 0 #ff00c1;
+            clip: rect(44px, 450px, 56px, 0);
+            animation: glitch-anim-2 1.5s infinite linear alternate-reverse;
+        }
+        .glitch::after {
+            left: -2px;
+            text-shadow: -2px 0 #00fff9;
+            clip: rect(85px, 450px, 140px, 0);
+            animation: glitch-anim-3 2s infinite linear alternate-reverse;
+        }
+        @keyframes glitch-anim { 0% { opacity: 1; } 100% { opacity: 1; } }
+        @keyframes glitch-anim-2 { 0% { clip: rect(42px, 9999px, 44px, 0); } 100% { clip: rect(40px, 9999px, 42px, 0); } }
+        @keyframes glitch-anim-3 { 0% { clip: rect(20px, 9999px, 90px, 0); } 100% { clip: rect(30px, 9999px, 80px, 0); } }
+
+        /* Botão estilizado */
+        .hacker-btn {
+            border: 2px solid #00ff41;
+            color: #00ff41;
+            background: transparent;
+            text-shadow: 0 0 5px #00ff41;
+            transition: all 0.3s ease;
+        }
+        .hacker-btn:hover {
+            background: rgba(0, 255, 65, 0.1);
+            box-shadow: 0 0 15px #00ff41;
+        }
+        .hacker-btn:disabled {
+            border-color: #005216;
+            color: #005216;
+            text-shadow: none;
+            cursor: not-allowed;
+        }
+        
+        /* Oculta os controles de vídeo padrão, exceto em tela cheia */
+        video::-webkit-media-controls-panel {
+            display: none !important;
+        }
+        video:fullscreen::-webkit-media-controls-panel {
+            display: flex !important;
+        }
+    </style>
+</head>
+<body class="p-4 lg:p-8">
+
+    <header class="text-center mb-6">
+        <h1 class="text-3xl lg:text-5xl font-bold hacker-glow glitch" data-text="<OPERAÇÃO: VIGILÂNCIA>">
+            &lt;OPERAÇÃO: VIGILÂNCIA&gt;
+        </h1>
+        <p class="text-sm text-gray-400 mt-2">// Status: <span id="status-text" class="text-red-500">OFFLINE</span></p>
+    </header>
+
+    <main class="flex flex-col lg:flex-row gap-6 h-[calc(100vh-150px)]">
+        
+        <!-- Player Principal -->
+        <div class="w-full lg:w-3/4 h-full flex flex-col">
+            <div id="main-player-container" class="video-container flex-grow rounded-lg overflow-hidden flex items-center justify-center p-2">
+                <video id="main-video" class="w-full h-full object-contain" muted autoplay playsinline controls></video>
+                <div id="main-player-placeholder" class="text-center">
+                    <div class="text-2xl hacker-glow mb-4">MAIN FEED</div>
+                    <p class="text-gray-500">Selecione um feed da lista para destacar</p>
+                </div>
+            </div>
+            <div class="flex items-center justify-between mt-4">
+                <h2 id="main-feed-title" class="text-2xl hacker-glow">FEED PRINCIPAL</h2>
+                <div class="flex gap-4">
+                    <button id="init-system-btn" class="hacker-btn px-4 py-2 rounded-md font-bold">
+                        [ INICIAR SISTEMA ]
+                    </button>
+                    <button id="toggle-mute-btn" class="hacker-btn px-4 py-2 rounded-md font-bold" disabled>
+                        [ MUTED ]
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lista de Câmeras Secundárias -->
+        <div class="w-full lg:w-1/4 h-full flex flex-col bg-black/30 p-4 rounded-lg border border-green-900 overflow-y-auto">
+            <h3 class="text-xl hacker-glow mb-4 border-b border-green-800 pb-2">// ALVOS [6]</h3>
+            <div id="thumbnail-grid" class="flex flex-row lg:flex-col gap-4">
+                <!-- Câmeras serão injetadas aqui pelo JS -->
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const streams = [
+                { id: 'cam1', title: 'CAM-01: GERAL', url: 'https://amd01eng.akamaized.net/hls/live/2008102/pgm_fazenda17/master.m3u8?hdnts=exp=1761684693~acl=/*~hmac=dacd6a7fd101ce567cb34e275950d9ff2140fc2aedda9f8417d9c80486e912fb&CMCD=mtp%3D500%2Cot%3Dm%2Csf%3Dh%2Csid%3D%22f05c315d-b74d-46b6-8a1a-1f2c5e200856%22%2Csu' },
+                { id: 'cam2', title: 'CAM-02: COZINHA', url: 'https://amd01eng.akamaized.net/hls/live/2008102/sinal2_fazenda17/master.m3u8?hdnts=exp=1761684716~acl=/*~hmac=5c8f1403be249422ed70d326128c8a3c4e87c566c3f504792aea563f75558220&CMCD=mtp%3D500%2Cot%3Dm%2Csf%3Dh%2Csid%3D%225e9361c7-6e84-469b-8752-4b36642821d2%22%2Csu' },
+                { id: 'cam3', title: 'CAM-03: ÁREA EXT.', url: 'https://amd02eng.akamaized.net/hls/live/2019376/sinal3_fazenda17/master.m3u8?hdnts=exp=1761684982~acl=/*~hmac=a73e0d367f57de0d9dc2a729fc0d796eb3dbca3d6241fe93de4c381c02ac3141&CMCD=mtp%3D500%2Cot%3Dm%2Csf%3Dh%2Csid%3D%22ec9dcda3-2c16-436c-aa63-fb813af357d8%22%2Csu' },
+                { id: 'cam4', title: 'CAM-04: QUARTO', url: 'https://amd02eng.akamaized.net/hls/live/2019376/sinal4_fazenda17/master.m3u8?hdnts=exp=1761684759~acl=/*~hmac=e254e3ca07a644bd95973246b730e9c40ddb00a88d4bf31512dfe631e63bfa9c&CMCD=mtp%3D500%2Cot%3Dm%2Csf%3Dh%2Csid%3D%22cc722b12-fcf9-459e-b246-44508a5c4ca5%22%2Csu' },
+                { id: 'cam5', title: 'CAM-05: ACADEMIA', url: 'https://amd03eng.akamaized.net/hls/live/2032281/sinal5_fazenda17/master.m3u8?hdnts=exp=1761684781~acl=/*~hmac=2b7bf9b447219f66a615c509d18e644913cdaeed45de040678400bd1ade24492&CMCD=mtp%3D500%2Cot%3Dm%2Csf%3Dh%2Csid%3D%22e19f920e-ac66-4b04-85a8-ab83c9e7fe8c%22%2Csu' },
+                { id: 'cam6', title: 'CAM-06: PISCINA', url: 'https://amd03eng.akamaized.net/hls/live/2032281/sinal6_fazenda17/master.m3u8?hdnts=exp=1761684798~acl=/*~hmac=3191a6e7092bcd95fd4fc23faf949e05bcf88b8b4fea969ca19730a9b1a51cde&CMCD=mtp%3D500%2Cot%3Dm%2Csf%3Dh%2Csid%3D%22d43c24a5-b802-4a61-b3c2-061e5b6199b2%22%2Csu' }
+            ];
+
+            const mainVideo = document.getElementById('main-video');
+            const mainFeedTitle = document.getElementById('main-feed-title');
+            const mainPlayerPlaceholder = document.getElementById('main-player-placeholder');
+            const thumbnailGrid = document.getElementById('thumbnail-grid');
+            const initSystemBtn = document.getElementById('init-system-btn');
+            const toggleMuteBtn = document.getElementById('toggle-mute-btn');
+            const statusText = document.getElementById('status-text');
+
+            let hlsInstances = {};
+            let hlsMain = null;
+            let isMuted = true;
+            let systemOnline = false;
+
+            // Função para inicializar o HLS em um elemento de vídeo
+            function initHls(videoElement, url, isMain = false) {
+                if (Hls.isSupported()) {
+                    // Destruir instância anterior se existir
+                    if (isMain && hlsMain) {
+                        hlsMain.destroy();
+                    }
+                    if (!isMain && hlsInstances[videoElement.id]) {
+                        hlsInstances[videoElement.id].destroy();
+                    }
+
+                    const hls = new Hls();
+                    hls.loadSource(url);
+                    hls.attachMedia(videoElement);
+                    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                        videoElement.play().catch(e => console.error(`Erro ao tentar dar play: ${e.message}`));
+                    });
+
+                    if (isMain) {
+                        hlsMain = hls;
+                        videoElement.muted = isMuted;
+                    } else {
+                        hlsInstances[videoElement.id] = hls;
+                        videoElement.muted = true; // Thumbnails sempre mutados
+                    }
+                } else if (videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+                    videoElement.src = url;
+                    videoElement.addEventListener('loadedmetadata', () => {
+                        videoElement.play().catch(e => console.error(`Erro ao tentar dar play: ${e.message}`));
+                    });
+                }
+            }
+
+            // Função para selecionar um feed principal
+            function selectMainFeed(stream) {
+                if (!systemOnline) return;
+
+                mainPlayerPlaceholder.style.display = 'none';
+                mainVideo.style.display = 'block';
+
+                initHls(mainVideo, stream.url, true);
+                mainFeedTitle.textContent = stream.title;
+
+                // Atualizar destaque visual
+                document.querySelectorAll('.thumbnail-container').forEach(c => {
+                    c.classList.remove('active', 'border-4');
+                    if (c.dataset.id === stream.id) {
+                        c.classList.add('active', 'border-4');
+                    }
+                });
+            }
+
+            // Inicializa o sistema
+            function startSystem() {
+                if (systemOnline) return;
+                systemOnline = true;
+
+                console.log('// INICIANDO SISTEMA DE VIGILÂNCIA...');
+                statusText.textContent = 'CONECTANDO...';
+                statusText.classList.remove('text-red-500');
+                statusText.classList.add('text-yellow-500');
+
+                // Carrega os thumbnails
+                streams.forEach(stream => {
+                    const container = document.createElement('div');
+                    container.className = 'thumbnail-container video-container rounded-lg overflow-hidden cursor-pointer p-2 flex-shrink-0 lg:flex-shrink w-40 lg:w-full';
+                    container.dataset.id = stream.id;
+
+                    const video = document.createElement('video');
+                    video.id = stream.id;
+                    video.className = 'w-full h-24 lg:h-auto object-cover rounded-md';
+                    video.muted = true;
+                    video.playsinline = true;
+                    
+                    const title = document.createElement('p');
+                    title.className = 'text-xs mt-2 font-bold hacker-glow truncate';
+                    title.textContent = stream.title;
+
+                    container.appendChild(video);
+                    container.appendChild(title);
+                    thumbnailGrid.appendChild(container);
+
+                    initHls(video, stream.url, false);
+
+                    container.addEventListener('click', () => selectMainFeed(stream));
+                });
+
+                // Seleciona a primeira câmera como principal
+                selectMainFeed(streams[0]);
+
+                statusText.textContent = 'ONLINE';
+                statusText.classList.remove('text-yellow-500');
+                statusText.classList.add('text-green-500');
+
+                initSystemBtn.textContent = '[ SISTEMA ONLINE ]';
+                initSystemBtn.disabled = true;
+                toggleMuteBtn.disabled = false;
+            }
+
+            // Controla o mute
+            function toggleMute() {
+                isMuted = !isMuted;
+                mainVideo.muted = isMuted;
+                toggleMuteBtn.textContent = isMuted ? '[ MUTED ]' : '[ SOM ATIVADO ]';
+                toggleMuteBtn.classList.toggle('text-red-500', isMuted);
+                toggleMuteBtn.classList.toggle('hacker-glow', !isMuted);
+            }
+
+            initSystemBtn.addEventListener('click', startSystem);
+            toggleMuteBtn.addEventListener('click', toggleMute);
+            
+            // Placeholder inicial
+            mainVideo.style.display = 'none';
+
+        });
+    </script>
+</body>
+</html>
+
